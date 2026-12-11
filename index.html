@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="mrbd-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=600, height=600, initial-scale=1.0, user-scalable=no">
+<title>Toolbox — Bench Steps + Layout Assistant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: #000; color: #fff; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; height: 100%; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  /* 600x600 additive display: black renders transparent on the glasses */
+  #app { width: min(600px, 100vw); height: min(600px, 100vh); background: #000; position: relative; overflow: hidden; }
+  .screen { position: absolute; inset: 0; padding: 30px 34px 24px; display: flex; flex-direction: column; }
+  .kicker { font-size: 21px; font-weight: 700; letter-spacing: 3px; color: #ffd60a; text-transform: uppercase; }
+  .kicker .dim { color: #8e8e93; }
+  h1 { font-size: 58px; line-height: 1.04; font-weight: 800; letter-spacing: -0.5px; }
+  h2 { font-size: 46px; line-height: 1.08; font-weight: 800; letter-spacing: -0.5px; margin-top: 8px; }
+  .sub { font-size: 26px; line-height: 1.3; color: #d1d1d6; margin-top: 10px; }
+  .body { font-size: 29px; line-height: 1.32; color: #f2f2f7; margin-top: 12px; }
+  .bigdim { font-size: 64px; font-weight: 800; color: #64d2ff; line-height: 1.05; margin-top: 10px; }
+  .bigdim small { font-size: 28px; font-weight: 700; color: #d1d1d6; }
+  .warn { margin-top: 14px; border: 3px solid #ff9f0a; border-radius: 16px; padding: 12px 16px; font-size: 27px; font-weight: 700; line-height: 1.25; color: #ffb340; }
+  .warn::before { content: "⚠ "; }
+  .card-screen { padding: 22px 28px 18px; }
+  .card-screen .kicker { font-size: 17px; letter-spacing: 1.5px; }
+  .card-screen h2 { font-size: 34px; }
+  .card-screen .bigdim { font-size: 49px; margin-top: 6px; }
+  .card-screen .bigdim small { font-size: 20px; }
+  .card-screen .bigdim { display: flex; align-items: baseline; column-gap: 12px; }
+  .card-screen .body { font-size: 23px; line-height: 1.22; margin-top: 8px; }
+  .card-screen .warn { font-size: 23px; line-height: 1.18; padding: 8px 12px; margin-top: 6px; }
+  .count { font-size: 18px; color: #d1d1d6; margin-top: 7px; }
+  .svgwrap { margin: 5px -13px 0; display: flex; justify-content: center; flex: none; }
+  .svgwrap svg { width: 100%; height: auto; }
+  .card-screen .stockrow { margin-top: 8px; }
+  .card-screen .stockopt { font-size: 24px; padding: 6px 0; }
+  .card-screen .progress { margin-top: 8px; }
+  .card-screen .foot { margin-top: 6px; }
+  .card-screen .btn { font-size: 20px; padding: 8px 16px; }
+  .spacer { flex: 1; }
+  /* progress */
+  .progress { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  .bar { flex: 1; height: 10px; border: 2px solid #48484a; border-radius: 6px; overflow: hidden; }
+  .bar > div { height: 100%; background: #30d158; }
+  .pcount { font-size: 21px; font-weight: 700; color: #aeaeb2; white-space: nowrap; }
+  /* menu */
+  .menu { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .item { border: 3px solid #3a3a3c; border-radius: 16px; padding: 12px 19px; cursor: pointer; background: #000; text-align: left; color: #fff; font-family: inherit; width: 100%; }
+  .item .t { font-size: 29px; font-weight: 800; }
+  .item .d { font-size: 19px; color: #aeaeb2; margin-top: 3px; line-height: 1.25; }
+  .item.focus { border-color: #ffd60a; }
+  .item.focus .t { color: #ffd60a; }
+  .item.small { padding: 8px 19px; }
+  .item.small .t { font-size: 24px; }
+  /* footer controls */
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 10px; }
+  .btn { border: 3px solid #3a3a3c; background: #000; color: #fff; border-radius: 14px; font-family: inherit; font-size: 23px; font-weight: 700; padding: 12px 20px; cursor: pointer; }
+  .btn.primary { border-color: #30d158; color: #30d158; }
+  .btn:active { background: #1c1c1e; }
+  .hint { font-size: 19px; color: #636366; text-align: center; margin-top: 10px; }
+  .stockrow { display: flex; gap: 14px; margin-top: 16px; }
+  .stockopt { flex: 1; border: 3px solid #3a3a3c; border-radius: 16px; padding: 16px 0; text-align: center; font-size: 40px; font-weight: 800; color: #aeaeb2; cursor: pointer; background: #000; font-family: inherit; }
+  .stockopt.sel { border-color: #64d2ff; color: #64d2ff; }
+  .done-mark { color: #30d158; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* Toolbox — Bench Steps + Layout Assistant for Meta Ray-Ban Display Web Apps.
+   Input model: Neural Band / temple touch arrive as Arrow keys + Enter.
+   Click/tap also works for desktop testing. No external requests. */
+
+var STORE_KEY = "toolbox-display-v1";
+var state = load() || { stock: "9/16", benchIndex: 0, benchDone: {}, layoutIndex: 0, layoutDone: {} };
+var view = "home";        // home | bench | layout
+var homeFocus = 0;        // menu focus index
+var resetArmed = false;
+
+function load() {
+  try { var s = localStorage.getItem(STORE_KEY); return s ? JSON.parse(s) : null; }
+  catch (e) { return null; }
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function T() { return state.stock + '"'; }
+function withStock(value) { return value.replaceAll("{stock}", T()); }               // stock thickness label
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+/* BEGIN SHARED SCHEMATICS */
+function diagramFor(card, stock, plan) {
+  const ink = "#fff", context = "#9ca8b5", accent = "#ffdb54";
+  const num = value => String(Math.round(value * 100) / 100);
+  const point = (x, y) => num(x) + " " + num(y);
+  const path = (d, color = ink, width = 5, fill = "none") =>
+    '<path d="' + d + '" stroke="' + color + '" stroke-width="' + width + '" fill="' + fill + '"/>';
+  const line = (x, y, a, b, color = ink, width = 5) =>
+    path("M" + point(x, y) + "L" + point(a, b), color, width);
+  const rect = (x, y, w, h, color = ink, fill = "none") =>
+    path("M" + point(x, y) + "h" + num(w) + "v" + num(h) + "h-" + num(w) + "Z", color, 5, fill);
+  const label = (x, y, text) =>
+    '<text x="' + num(x) + '" y="' + num(y) + '" fill="' + accent +
+    '" font-family="Arial, sans-serif" font-size="21" font-weight="700">' + text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</text>";
+  const inch = value => String(value).replace(/^~/, "").split(/[- ]/).reduce((sum, part) => {
+    const [whole, denominator] = part.split("/").map(Number);
+    return sum + (denominator ? whole / denominator : whole);
+  }, 0);
+  const d = plan.dimensions, overall = plan.project.overall;
+  const [sideLength, sideHeight] = overall.sideInches.split(" x ").map(inch);
+  const thickness = inch(stock), endLength = inch(overall.endInches);
+  const offset = inch(d.mortiseOuterEdgeOffsetInches);
+  const upper = inch(d.nearMortiseInnerEdgeFromReferenceInches);
+  const lower = inch(d.farMortiseOuterEdgeFromReferenceInches);
+  const bottomBrace = inch(d.bottomBraceInches), topBrace = inch(d.topBraceInches);
+  const span = inch(overall.bottomOpeningInches), lidLength = inch(overall.lidInnerLengthInches);
+  const lidBrace = inch(d.lidBraceWidthInches), diagonal = inch(d.diagonalBraceWidthInches);
+  const extension = inch(d.tenonProjectionInches);
+  const panelInset = offset + thickness;
+
+  // Dimension endpoints and extension lines share one scale in each measured view.
+  function measure(x1, y1, x2, y2, dx, dy) {
+    const ax = x1 + dx, ay = y1 + dy, bx = x2 + dx, by = y2 + dy;
+    const length = Math.hypot(bx - ax, by - ay);
+    const nx = (by - ay) * 6 / length, ny = (ax - bx) * 6 / length;
+    return line(x1, y1, ax, ay, accent, 3) + line(x2, y2, bx, by, accent, 3) +
+      line(ax, ay, bx, by, accent, 4) + line(ax - nx, ay - ny, ax + nx, ay + ny, accent, 4) +
+      line(bx - nx, by - ny, bx + nx, by + ny, accent, 4);
+  }
+
+  function side(kind) {
+    const s = 28, x = 48, y = 47, w = sideLength * s, h = sideHeight * s, t = thickness * s;
+    const left = x + offset * s, right = x + w - offset * s - t;
+    const top = y + upper * s - t, bottom = y + lower * s;
+    const holes = [[left, top], [left, bottom], [right, top], [right, bottom]];
+    const focus = { first: [0], second: [1], opposite: [2, 3], width: [0], all: [0, 1, 2, 3], ends: [0, 1, 2, 3] }[kind] || [];
+    let out = rect(x, y, w, h);
+    for (let i = 0; i < holes.length; i++) {
+      const [hx, hy] = holes[i];
+      const marked = focus.includes(i);
+      out += rect(hx, hy, t, t, marked ? accent : context, marked ? "#604b04" : "none");
+    }
+    if (kind === "reference") {
+      out += line(x, y, x + w, y, accent, 8) +
+        path("M295 47L320 23H352", accent, 4) + label(362, 30, "REFERENCE EDGE");
+    }
+    if (kind === "first" || kind === "ends") {
+      // The callout spans the board end to the outward mortise edge.
+      out += measure(x, y, left, y, 0, -24) + line(left, y, left, top, accent, 3);
+    }
+    if (kind === "second" || kind === "all") {
+      out += measure(left, y, left, bottom, -24, 0);
+    }
+    if (kind === "opposite") {
+      out += measure(right + t, y, x + w, y, 0, -24) + line(right + t, y, right + t, top, accent, 3);
+    }
+    if (kind === "width") out += measure(left, top, left + t, top, 0, -30);
+    if (kind === "overview") {
+      out += measure(x, y + h, x + w, y + h, 0, 17) + label(274, 178, '18"');
+    }
+    return out;
+  }
+
+  function end(kind) {
+    const s = 31, x = (600 - endLength * s) / 2, y = 28;
+    const w = endLength * s, h = sideHeight * s, t = thickness * s, e = extension * s;
+    const a = y + upper * s - t, b = y + lower * s, l = x + e, r = x + w - e;
+    const perimeter = "M" + point(l, y) + "H" + num(r) + "V" + num(a) +
+      "h" + num(e) + "v" + num(t) + "h-" + num(e) + "V" + num(b) +
+      "h" + num(e) + "v" + num(t) + "h-" + num(e) + "V" + num(y + h) +
+      "H" + num(l) + "V" + num(b + t) + "h-" + num(e) + "v-" + num(t) +
+      "h" + num(e) + "V" + num(a + t) + "h-" + num(e) + "v-" + num(t) +
+      "h" + num(e) + "Z";
+    const right = kind === "opposite", edge = right ? r : x;
+    let out = path(perimeter);
+    out += rect(edge, a, e, t, accent, "#604b04");
+    if (kind === "thickness") {
+      out += measure(right ? r + e : x, a, right ? r + e : x, a + t, right ? 38 : -38, 0);
+    } else {
+      out += measure(right ? r + e : x, y, right ? r + e : x, a + t, right ? 28 : -28, 0);
+    }
+    return out;
+  }
+
+  function section(kind) {
+    const s = 26, x = 66, y = 47, w = sideLength * s, h = sideHeight * s, t = thickness * s;
+    const left = x + panelInset * s, right = x + w - panelInset * s;
+    let out = rect(x, y, w, h, context);
+    out += line(left, y, left, y + h, context) + line(right, y, right, y + h, context);
+    if (kind === "handles") {
+      const grip = inch(d.handleProfileInches) * s;
+      const leftGrip = left - grip, rightGrip = right;
+      return out + rect(leftGrip, y, grip, grip, accent, "#604b04") +
+        rect(rightGrip, y, grip, grip, context) + measure(leftGrip, y, left, y, 0, -23);
+    }
+    if (kind === "bottom") {
+      const floor = y + h - t;
+      out += line(left, floor, right, floor, accent, 9) +
+        path("M305 " + num(floor) + "V110", accent, 4) + label(320, 117, "FIT INSIDE");
+    }
+    if (kind === "top") {
+      const z = topBrace * s;
+      out += rect(x, y - t, z, t, accent, "#604b04") +
+        rect(x + w - z, y - t, z, t, accent, "#604b04") + measure(x, y - t, x + z, y - t, 0, -18);
+    }
+    return out;
+  }
+
+  function bottomBraces() {
+    const x = 23, s = 18, y = 64, w = sideLength * s, h = sideHeight * s, t = thickness * s;
+    const z = bottomBrace * s, middle = x + (w - z) / 2;
+    const cross = 19, cx = 380, cw = endLength * cross, inside = span * cross;
+    const edge = cx + (cw - inside) / 2, floor = y + h;
+    return rect(x, y, w, h, context) + rect(x, floor, z, t, accent, "#604b04") +
+      rect(middle, floor, z, t, accent, "#604b04") + rect(x + w - z, floor, z, t, accent, "#604b04") +
+      measure(middle, floor + t, middle + z, floor + t, 0, 25) +
+      rect(cx, y, cw, h, context) + line(edge, y, edge, floor, context) +
+      line(edge + inside, y, edge + inside, floor, context) +
+      measure(edge, y, edge + inside, y, 0, -19) + label(edge + 41, y - 29, '~8-3/4"');
+  }
+
+  function lid(kind) {
+    const s = 18, w = lidLength * s, h = endLength * s, x = (600 - w) / 2, y = 23;
+    const z = lidBrace * s, inset = (endLength - span) * s / 2;
+    // Braces run across the box. The panel width and the angle get fitted to the actual box.
+    const a = x + 1.25 * s, b = x + w - .45 * s - z;
+    const innerLeft = a + z, innerRight = b, run = innerRight - innerLeft;
+    const rise = h - diagonal * s * Math.SQRT2;
+    const slope = rise / run, cross = diagonal * s * Math.sqrt(1 + slope * slope);
+    const topRight = y, bottomLeft = y + rise + cross;
+    const topLeft = bottomLeft - cross, bottomRight = topRight + cross;
+    let out = rect(x, y + inset, w, h - 2 * inset, kind === "panel" ? accent : context);
+    if (kind === "panel") {
+      return out + measure(x, y + inset, x + w, y + inset, 0, -20);
+    }
+    out += rect(a, y, z, h, kind === "braces" ? accent : ink, kind === "braces" ? "#604b04" : "#000") +
+      rect(b, y, z, h, kind === "braces" ? accent : ink, kind === "braces" ? "#604b04" : "#000");
+    if (kind === "braces") return out + measure(a, y, a + z, y, 0, -17);
+    out += path("M" + point(innerLeft, topLeft) + "L" + point(innerRight, topRight) +
+      "L" + point(innerRight, bottomRight) + "L" + point(innerLeft, bottomLeft) + "Z",
+      kind === "diagonal" ? accent : context, 6, kind === "diagonal" ? "#604b04" : "#000");
+    if (kind === "diagonal") {
+      const px = innerLeft + run * .52, py = topLeft - slope * run * .52;
+      const qx = px + diagonal * s * slope / Math.hypot(1, slope);
+      const qy = py + diagonal * s / Math.hypot(1, slope);
+      out += line(px, py, qx, qy, ink, 4) + line(px - 5, py + 5, px + 5, py - 5, ink, 3) +
+        line(qx - 5, qy + 5, qx + 5, qy - 5, ink, 3);
+    }
+    return out;
+  }
+
+  function clearance() {
+    // Section highlight only. The plan calls for matching clearances without dimensions.
+    return rect(64, 70, 472, 114, context) +
+      line(104, 73, 104, 182, context) + line(496, 73, 496, 182, context) +
+      path("M66 63h105 M430 63h105", ink, 15) + path("M148 79h78 M226 79h168 M394 79h62", ink, 8) +
+      path("M117 112L142 89H155 M483 112L459 89H446 M434 35L420 59V71", accent, 5);
+  }
+
+  function dryFit() {
+    // Top-view highlight. Use the actual assembly to check shoulder seating and diagonals.
+    return rect(145, 32, 310, 154, ink) + rect(174, 52, 252, 114, context) +
+      path("M174 82V52H204 M396 166H426V136", accent, 7);
+  }
+
+  let drawing;
+  switch (card.id) {
+    case "overview": drawing = side("overview"); break;
+    case "stage1-mark-joinery": drawing = side("ends"); break;
+    case "stage1-chop-mortises": drawing = side("all"); break;
+    case "stage1-confirm-tenon-marks": case "layout-end-1-tenons": drawing = end("marks"); break;
+    case "layout-end-2-tenons": drawing = end("opposite"); break;
+    case "stage1-cut-tenons": case "layout-tenon-thickness": drawing = end("thickness"); break;
+    case "stage1-fit-joinery": case "layout-dry-fit-check": drawing = dryFit(); break;
+    case "stage2-handle-grips": drawing = section("handles"); break;
+    case "stage2-bottom-braces": drawing = bottomBraces(); break;
+    case "stage3-bottom-panel-first": drawing = section("bottom"); break;
+    case "stage3-top-braces": drawing = section("top"); break;
+    case "stage4-lid-panel": drawing = lid("panel"); break;
+    case "stage4-perpendicular-lid-braces": drawing = lid("braces"); break;
+    case "stage4-diagonal-brace": drawing = lid("diagonal"); break;
+    case "stage4-lid-gaps": drawing = clearance(); break;
+    case "done": drawing = lid("finished"); break;
+    case "layout-stock-thickness": {
+      const h = thickness * 80, y = 84, x = 120, w = 355;
+      drawing = rect(x, y, w, h, ink) + line(x, y, x + w, y, accent, 7) +
+        measure(x, y, x, y + h, -32, 0);
+      break;
+    }
+    case "layout-reference-edges": drawing = side("reference"); break;
+    case "layout-side-a-end-1-first": drawing = side("first"); break;
+    case "layout-side-a-end-1-second": drawing = side("second"); break;
+    case "layout-side-a-end-2": drawing = side("opposite"); break;
+    case "layout-side-b": case "layout-done": drawing = side("ends"); break;
+    case "layout-mortise-width": drawing = side("width"); break;
+    default: throw new Error("Missing schematic for " + card.id);
+  }
+  return '<svg width="600" height="216" viewBox="0 0 600 216" role="img" aria-label="Toolbox schematic" ' +
+    'xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M0 0H600V216H0Z" fill="#000"/>' + drawing + "</svg>";
+}
+/* END SHARED SCHEMATICS */
+
+/* BEGIN INLINE PLAN */
+var PLAN = {"benchSteps":[{"body":"Basswood, {stock} stock. Sides 18\" x ~5\". Ends 10-1/4\".","id":"overview","schematic":"box","stage":"Overview","title":"Japanese-style tool box"},{"body":"Mark the outward edge at each end. Use the same top reference edge.","dimension":"1-1/8\"","dimensionLabel":"end to outer mortise edge","id":"stage1-mark-joinery","schematic":"side-mortises","stage":"Stage I - Joinery","title":"Mark the joinery"},{"body":"Locate the lower mortise from the top edge. Match each opening to {stock} stock.","dimension":"3-1/2\"","dimensionLabel":"reference edge to lower mortise","id":"stage1-chop-mortises","schematic":"side-mortise-2","stage":"Stage I - Joinery","title":"Chop the mortises"},{"body":"Match both rows to the mortises. Confirm before cutting.","dimension":"1-1/2\"","dimensionLabel":"reference edge to bottom of upper tenon","id":"stage1-confirm-tenon-marks","schematic":"end-tenons","stage":"Stage I - Joinery","title":"Confirm tenon marks"},{"body":"Cut 8 tenons on the two ends. Sneak up on the fit.","dimension":"{stock}","dimensionLabel":"tenon thickness","id":"stage1-cut-tenons","schematic":"end-tenons","stage":"Stage I - Joinery","title":"Cut the tenons"},{"body":"Dry-fit square, with shoulders seated and edges flush.","id":"stage1-fit-joinery","schematic":"box","stage":"Stage I - Joinery","title":"Fit the joinery"},{"body":"Fit the grips inside the ends. Screw from inside.","dimension":"~1\" x ~1\"","dimensionLabel":"grip profile","id":"stage2-handle-grips","schematic":"box-grips","stage":"Stage II - Grips + braces","title":"Size + fit handle grips"},{"body":"Fit three braces. Check the ~8-3/4\" opening against your box.","dimension":"3\"","dimensionLabel":"per bottom brace","id":"stage2-bottom-braces","schematic":"panel-bottom","stage":"Stage II - Grips + braces","title":"Attach bottom braces"},{"body":"Fit the panel to the opening. Screw or glue if needed.","id":"stage3-bottom-panel-first","schematic":"bottom-panel","stage":"Stage III - Bottom + top","title":"Fit bottom panel FIRST","warning":"Bottom panel goes in BEFORE the top braces."},{"body":"Fit two top braces after the bottom panel is in.","dimension":"3\"","dimensionLabel":"along the side at each end","id":"stage3-top-braces","schematic":"panel-top","stage":"Stage III - Bottom + top","title":"Attach top braces"},{"body":"Size to the opening and check that the lid slides freely.","dimension":"~12-7/8\"","dimensionLabel":"inner","id":"stage4-lid-panel","schematic":"lid","stage":"Stage IV - Lid","title":"Size + fit lid panel"},{"body":"Fasten both braces with short screws.","dimension":"1-3/4\"","dimensionLabel":"brace width","id":"stage4-perpendicular-lid-braces","schematic":"lid-perpendicular","stage":"Stage IV - Lid","title":"Perpendicular lid braces"},{"body":"Transfer the angle from the actual fit. Cut and plane to the line.","dimension":"1-3/4\"","dimensionLabel":"width across the diagonal","id":"stage4-diagonal-brace","schematic":"lid-diagonal","stage":"Stage IV - Lid","title":"Fit diagonal brace"},{"body":"Slide the lid to check for binding. Plane or shim to fit.","id":"stage4-lid-gaps","schematic":"lid-gaps","stage":"Stage IV - Lid","title":"Check the lid gaps","warning":"Gaps must all match - and leave room to pull the top out."},{"body":"Check the slide, gaps and grips. Ease edges and finish.","id":"done","schematic":"box-lid","stage":"Done","title":"Box complete"}],"dimensions":{"bottomBraceInches":"3","diagonalBraceWidthInches":"1-3/4","farMortiseOuterEdgeFromReferenceInches":"3-1/2","handleProfileInches":"~1","lidBraceWidthInches":"1-3/4","mortiseCount":8,"mortiseOuterEdgeOffsetInches":"1-1/8","nearMortiseInnerEdgeFromReferenceInches":"1-1/2","tenonCount":8,"tenonProjectionInches":"3/4","topBraceInches":"3"},"interactionModel":{"display":"600x600 additive; black = transparent; one card per screen; huge type","inputs":{"advance":["ArrowRight","ArrowDown","Enter"],"back":["ArrowLeft"],"home":["ArrowUp"],"stockToggleOnStockCard":["ArrowUp","ArrowDown"]},"persistence":"Persist selected stock, current card index per mode, and completed card ids per mode. Reset clears progress but keeps stock."},"layoutSteps":[{"body":"Use the same thickness for stock, mortises and tenons.","control":"stockSelector","dimension":"{stock}","dimensionLabel":"selected stock","id":"layout-stock-thickness","schematic":"stock-thickness","stage":"Layout - Setup","stockOptionsInches":["9/16","5/8"],"title":"Stock thickness"},{"body":"Pencil the reference edge on both sides and both ends.","id":"layout-reference-edges","schematic":"side-reference-edge","stage":"Layout - Setup","title":"Mark reference edges","warning":"Flipped reference edge = joinery that won't line up."},{"body":"Upper mortise: its lower edge is 1-1/2\" from the top reference edge.","count":{"doneBefore":0,"label":"mortises","total":8},"dimension":"1-1/8\"","dimensionLabel":"end to outer mortise edge","id":"layout-side-a-end-1-first","schematic":"side-mortise-1","stage":"Layout - Sides","title":"Side A, end 1"},{"body":"Mark the top edge of the lower mortise. Keep the same end offset.","count":{"doneBefore":1,"label":"mortises","total":8},"dimension":"3-1/2\"","dimensionLabel":"top reference edge to lower mortise","id":"layout-side-a-end-1-second","schematic":"side-mortise-2","stage":"Layout - Sides","title":"Side A, end 1 - 2nd"},{"body":"Keep the top reference edge. Repeat both vertical offsets at the other end.","count":{"doneBefore":2,"label":"mortises","total":8},"dimension":"1-1/8\"","dimensionLabel":"end to outer mortise edge","id":"layout-side-a-end-2","schematic":"side-mortise-4","stage":"Layout - Sides","title":"Side A, end 2"},{"body":"Repeat Side A's four marks with the reference edge aligned.","count":{"doneBefore":4,"label":"mortises","total":8},"dimension":"4","dimensionLabel":"marks","id":"layout-side-b","schematic":"side-mortises","stage":"Layout - Sides","title":"Side B - all four"},{"body":"Use your actual stock thickness to finish the four openings on each side.","count":{"doneBefore":8,"label":"mortises","total":8},"dimension":"{stock}","dimensionLabel":"mortise opening","id":"layout-mortise-width","schematic":"side-mortise-width","stage":"Layout - Sides","title":"Mortise width"},{"body":"Use 3-1/2\" to the top of the lower tenon. Match the openings.","count":{"doneBefore":0,"label":"tenons","total":8},"dimension":"1-1/2\"","dimensionLabel":"reference edge to bottom of upper tenon","id":"layout-end-1-tenons","schematic":"end-tenons","stage":"Layout - Ends","title":"End 1 - tenon marks"},{"body":"Transfer and mirror both rows using the same reference edge.","count":{"doneBefore":4,"label":"tenons","total":8},"dimension":"1-1/2\"","dimensionLabel":"reference edge to bottom of upper tenon","id":"layout-end-2-tenons","schematic":"end-tenons","stage":"Layout - Ends","title":"End 2 - tenon marks"},{"body":"Confirm the marks before cutting. Saw cheeks to thickness, then pare to fit.","count":{"doneBefore":8,"label":"tenons","total":8},"dimension":"{stock}","dimensionLabel":"thick","id":"layout-tenon-thickness","schematic":"end-tenons","stage":"Layout - Ends","title":"Tenon thickness"},{"body":"Dry-fit with edges flush, shoulders closed and diagonals equal.","id":"layout-dry-fit-check","schematic":"box","stage":"Layout - Check","title":"Dry-fit check","warning":"Fix layout errors now - glue makes them permanent."},{"body":"8 mortises, 8 tenons. Continue with Bench Steps, Stage I.","id":"layout-done","schematic":"box-lid","stage":"Layout - Done","title":"Layout complete"}],"project":{"id":"japanese-style-tool-box","material":"Basswood or other lightweight wood","overall":{"bottomOpeningInches":"~8-3/4","endInches":"10-1/4","lidInnerLengthInches":"~12-7/8","sideInches":"18 x ~5"},"source":"Woodworking-Toolbox.pdf - Make Good Traditional Handcrafts, August 24, 2024 (5 pages)","stockNote":"Stock thickness is roughly 9/16\"-5/8\", except for the panels and handles. Mortise width and tenon thickness match the selected stock.","stockOptionsInches":["9/16","5/8"],"templateVariables":{"{stock}":"Selected stock thickness label, e.g. 9/16\" or 5/8\". Substitute at render time."},"title":"Japanese-style tool box"},"schemaVersion":1};
+/* END INLINE PLAN */
+var BENCH = PLAN.benchSteps;
+var LAYOUT = PLAN.layoutSteps;
+
+/* ---------- rendering ---------- */
+var app = document.getElementById("app");
+
+function render() {
+  if (view === "home") renderHome();
+  else renderCards(view === "bench" ? BENCH : LAYOUT, view);
+}
+
+function renderHome() {
+  var benchPct = Math.round(100 * Object.keys(state.benchDone).length / BENCH.length);
+  var layoutPct = Math.round(100 * Object.keys(state.layoutDone).length / LAYOUT.length);
+  var items = [
+    { t: "Bench Steps", d: "Stage I–IV cards, in order · " + benchPct + "% done" },
+    { t: "Layout Assistant", d: "Marking sequence with counts · " + layoutPct + "% done" },
+    { t: "Stock: " + T(), d: "Tap / Enter to switch 9/16″ ↔ 5/8″", small: true },
+    { t: resetArmed ? "Tap again to reset all" : "Reset progress", d: "Clears both modes", small: true }
+  ];
+  var html = '<div class="screen">'
+    + '<div class="kicker">Japanese-style tool box</div>'
+    + '<h1>Toolbox</h1>'
+    + '<div class="sub">Sides 18" x ~5" / ends 10-1/4" / basswood</div>'
+    + '<div class="menu">';
+  items.forEach(function (it, i) {
+    html += '<button class="item' + (it.small ? " small" : "") + (i === homeFocus ? " focus" : "")
+      + '" data-home="' + i + '"><div class="t">' + esc(it.t) + '</div><div class="d">' + esc(it.d) + '</div></button>';
+  });
+  html += '</div><div class="spacer"></div>'
+    + '<div class="hint">↑↓ choose · pinch / Enter select</div></div>';
+  app.innerHTML = html;
+  Array.prototype.forEach.call(app.querySelectorAll("[data-home]"), function (el) {
+    el.addEventListener("click", function () { homeFocus = +el.getAttribute("data-home"); homeSelect(); });
+  });
+}
+
+function renderCards(cards, mode) {
+  var idx = mode === "bench" ? state.benchIndex : state.layoutIndex;
+  idx = Math.max(0, Math.min(idx, cards.length - 1));
+  var card = cards[idx];
+  var doneMap = mode === "bench" ? state.benchDone : state.layoutDone;
+  var pct = Math.round(100 * (idx + (doneMap[idx] ? 1 : 0)) / cards.length);
+
+  var html = '<div class="screen card-screen">'
+    + '<div class="kicker">' + esc(card.stage) + ' <span class="dim">· stock ' + T() + '</span></div>'
+    + '<h2>' + esc(card.title) + (doneMap[idx] ? ' <span class="done-mark">✓</span>' : '') + '</h2>';
+  if (card.dimension) html += '<div class="bigdim">' + esc(withStock(card.dimension)) +
+    (card.dimensionLabel ? ' <small>' + esc(card.dimensionLabel) + '</small>' : '') + '</div>';
+  html += '<div class="svgwrap">' + diagramFor(card, state.stock, PLAN) + '</div>';
+  if (card.warning) html += '<div class="warn">' + esc(card.warning) + '</div>';
+  if (card.body) html += '<div class="body">' + esc(withStock(card.body)) + '</div>';
+  if (card.count) {
+    html += '<div class="count">' + card.count.doneBefore + '/' + card.count.total + ' '
+      + esc(card.count.label) + ' before this card</div>';
+  }
+  if (card.control === "stockSelector") {
+    html += '<div class="stockrow">' + card.stockOptionsInches.map(function (stock) {
+      return '<button class="stockopt' + (state.stock === stock ? ' sel' : '') +
+        '" data-stock="' + esc(stock) + '">' + esc(stock) + '"</button>';
+    }).join("") + '</div>';
+  }
+  html += '<div class="spacer"></div>'
+    + '<div class="progress"><div class="bar"><div style="width:' + pct + '%"></div></div>'
+    + '<div class="pcount">' + (idx + 1) + " / " + cards.length + '</div></div>'
+    + '<div class="foot">'
+    + '<button class="btn" data-act="home">⌂ Home</button>'
+    + '<button class="btn" data-act="back">← Back</button>'
+    + '<button class="btn primary" data-act="next">' + (idx === cards.length - 1 ? "Finish ✓" : "Done →") + '</button>'
+    + '</div>'
+    + '</div>';
+  app.innerHTML = html;
+  Array.prototype.forEach.call(app.querySelectorAll("[data-act]"), function (el) {
+    el.addEventListener("click", function () { cardAction(el.getAttribute("data-act")); });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-stock]"), function (el) {
+    el.addEventListener("click", function () { state.stock = el.getAttribute("data-stock"); save(); render(); });
+  });
+}
+
+/* ---------- actions ---------- */
+function homeSelect() {
+  if (homeFocus === 0) { view = "bench"; }
+  else if (homeFocus === 1) { view = "layout"; }
+  else if (homeFocus === 2) { state.stock = state.stock === "9/16" ? "5/8" : "9/16"; save(); }
+  else if (homeFocus === 3) {
+    if (resetArmed) {
+      state = { stock: state.stock, benchIndex: 0, benchDone: {}, layoutIndex: 0, layoutDone: {} };
+      resetArmed = false; save();
+    } else { resetArmed = true; }
+  }
+  if (homeFocus !== 3) resetArmed = false;
+  render();
+}
+
+function cardAction(act) {
+  var mode = view, cards = mode === "bench" ? BENCH : LAYOUT;
+  var idxKey = mode === "bench" ? "benchIndex" : "layoutIndex";
+  var doneKey = mode === "bench" ? "benchDone" : "layoutDone";
+  if (act === "home") { view = "home"; render(); return; }
+  if (act === "back") {
+    if (state[idxKey] > 0) state[idxKey]--; else view = "home";
+  } else if (act === "next") {
+    state[doneKey][state[idxKey]] = true;
+    if (state[idxKey] < cards.length - 1) state[idxKey]++;
+    else view = "home";
+  }
+  save(); render();
+}
+
+document.addEventListener("keydown", function (e) {
+  var k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].indexOf(k) >= 0) e.preventDefault();
+  if (view === "home") {
+    if (k === "ArrowDown" || k === "ArrowRight") { homeFocus = (homeFocus + 1) % 4; resetArmed = homeFocus === 3 && resetArmed; render(); }
+    else if (k === "ArrowUp" || k === "ArrowLeft") { homeFocus = (homeFocus + 3) % 4; render(); }
+    else if (k === "Enter" || k === " ") homeSelect();
+    return;
+  }
+  var cards = view === "bench" ? BENCH : LAYOUT;
+  var idx = view === "bench" ? state.benchIndex : state.layoutIndex;
+  if (cards[idx] && cards[idx].control === "stockSelector" && (k === "ArrowUp" || k === "ArrowDown")) {
+    state.stock = state.stock === "9/16" ? "5/8" : "9/16"; save(); render(); return;
+  }
+  if (k === "ArrowRight" || k === "ArrowDown" || k === "Enter" || k === " ") cardAction("next");
+  else if (k === "ArrowLeft") cardAction("back");
+  else if (k === "ArrowUp" || k === "Escape") cardAction("home");
+});
+
+render();
+</script>
+</body>
+</html>
